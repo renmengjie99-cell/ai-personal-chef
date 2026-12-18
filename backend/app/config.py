@@ -16,8 +16,19 @@ load_dotenv(PROJECT_ROOT / ".env")
 load_dotenv(BACKEND_DIR / ".env")
 
 
+def _parse_bool(value: object, default: bool = False) -> bool:
+    if value is None:
+        return default
+    return str(value).strip().lower() in ("1", "true", "yes", "on")
+
+
 def _bool(name: str, default: bool = False) -> bool:
-    return os.getenv(name, str(default)).strip().lower() in ("1", "true", "yes", "on")
+    return _parse_bool(os.getenv(name), default)
+
+
+def resolve_demo_mode(demo_flag: object, api_key: object) -> bool:
+    """显式开启演示模式，或没有模型 Key 时自动进入演示模式。"""
+    return _parse_bool(demo_flag, False) or not bool(str(api_key or "").strip())
 
 
 DASHSCOPE_API_KEY = os.getenv("DASHSCOPE_API_KEY", "").strip()
@@ -29,7 +40,7 @@ TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen3.5-plus").strip()
 
 # 显式开启演示模式，或没有配置模型 Key 时自动进入演示模式。
-DEMO_MODE = _bool("DEMO_MODE", False) or not bool(DASHSCOPE_API_KEY)
+DEMO_MODE = resolve_demo_mode(os.getenv("DEMO_MODE"), DASHSCOPE_API_KEY)
 
 STORAGE_BACKEND = os.getenv("STORAGE_BACKEND", "local").strip().lower() or "local"
 CORS_ORIGINS = [

@@ -6,12 +6,13 @@ import time
 
 from . import config
 
-DB_PATH = config.DB_DIR / "demo_history.db"
+def _db_path():
+    return config.DB_DIR / "demo_history.db"
 
 
 def _conn() -> sqlite3.Connection:
     config.DB_DIR.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(str(DB_PATH))
+    con = sqlite3.connect(str(_db_path()))
     con.execute(
         """CREATE TABLE IF NOT EXISTS demo_messages (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
