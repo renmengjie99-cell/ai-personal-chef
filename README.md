@@ -2,9 +2,9 @@
 
 > 上传冰箱/厨房食材照片或输入食材清单，多模态 Agent 识别食材、联网搜索食谱，并按营养与难度给出带参考图的推荐报告。
 
-[![▶ 观看 1 分钟演示视频](screenshots/demo-poster.jpg)](screenshots/demo.mp4)
+[![▶ 观看 1 分钟演示视频](screenshots/demo-poster.jpg)](https://renmengjie99-cell.github.io/ai-personal-chef/)
 
-▶ **演示视频**：[screenshots/demo.mp4](screenshots/demo.mp4)（约 58 秒 · 真实模式实录 · 模型等待时间已剪掉，流式输出局部加速） · [GIF 预览](screenshots/demo.gif)
+▶ **在线播放**：[演示视频播放页](https://renmengjie99-cell.github.io/ai-personal-chef/)（点击封面直接播放 · 约 58 秒 · 真实模式实录 · 模型等待时间已剪掉，流式输出局部加速） · [GIF 预览](screenshots/demo.gif)
 
 `Python 3.11+` · `FastAPI` · `LangChain` · `Next.js` · `SQLite` · `MIT`
 
@@ -131,7 +131,8 @@ npm run dev                 # http://localhost:3000
 
 ### 演示视频
 
-- 文件：[screenshots/demo.mp4](screenshots/demo.mp4)（1440×900，H.264，30fps，约 58 秒，约 5MB），封面图 `screenshots/demo-poster.jpg`
+- 在线播放（GitHub Pages）：<https://renmengjie99-cell.github.io/ai-personal-chef/>（GitHub 文件页对较大的二进制文件不提供预览，所以用 Pages 播放页承载 HTML5 播放器）
+- 文件：`screenshots/demo.mp4`（1440×900，H.264 High / yuv420p，30fps，约 58 秒，约 5MB），封面图 `screenshots/demo-poster.jpg`
 - 内容：美食杂志风界面 → 上传冰箱照片并提问 → 真实模式（`qwen3.5-plus` 识图 + Bing 联网检索 + 流式带图报告）→ 新建会话 → 文本提问「我有鸡蛋和番茄」→ 带图食谱 → 结尾页
 - 为控制时长：两轮真实模型等待（约 13s / 12s）已剪掉，只保留短暂「思考中」画面，流式输出按 1.25× 加速，画面顶部有中文字幕说明
 
