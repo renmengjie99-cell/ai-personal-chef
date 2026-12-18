@@ -37,6 +37,8 @@ DASHSCOPE_BASE_URL = os.getenv(
     "https://dashscope.aliyuncs.com/compatible-mode/v1",
 ).strip()
 TAVILY_API_KEY = os.getenv("TAVILY_API_KEY", "").strip()
+# 搜索工具：auto（有 Tavily Key 用 Tavily，否则用免 Key 的 Bing 搜索）、tavily 或 bing
+SEARCH_PROVIDER = os.getenv("SEARCH_PROVIDER", "auto").strip().lower() or "auto"
 LLM_MODEL = os.getenv("LLM_MODEL", "qwen3.5-plus").strip()
 
 # 显式开启演示模式，或没有配置模型 Key 时自动进入演示模式。
@@ -53,6 +55,9 @@ CORS_ORIGINS = [
 ]
 
 MAX_UPLOAD_MB = int(os.getenv("MAX_UPLOAD_MB", "5"))
+
+# 公网演示时按 IP 限流（每分钟请求数）；0 表示关闭
+RATE_LIMIT_PER_MINUTE = int(os.getenv("RATE_LIMIT_PER_MINUTE", "0") or 0)
 
 UPLOAD_DIR = APP_DIR / "uploads"
 DB_DIR = APP_DIR / "db"

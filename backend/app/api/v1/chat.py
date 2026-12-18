@@ -1,8 +1,9 @@
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Request
 from fastapi.responses import StreamingResponse
 
 from app import config
 from app.models.schemas import ChatRequest
+from app.rate_limit import allow
 from app.personal_chief import (
     clear_messages,
     demo_stream,
@@ -40,8 +41,10 @@ def _validate_request(request: ChatRequest) -> tuple[str, str, str]:
 
 
 @router.post("/chat/stream")
-async def chat_endpoint(request: ChatRequest):
+async def chat_endpoint(request: ChatRequest, http_request: Request):
     """流式对话"""
+    if not allow("chat", http_request, config.RATE_LIMIT_PER_MINUTE):
+        raise HTTPException(status_code=429, detail="请求过于频繁，请稍后再试")
     message, image_url, thread_id = _validate_request(request)
 
     if config.DEMO_MODE:

@@ -60,6 +60,7 @@ export function ChatMessage({message}: ChatMessageProps) {
                                 h1: ({children}) => <h1 className="mb-1.5 mt-3 text-lg font-bold text-ink">{children}</h1>,
                                 h2: ({children}) => <h2 className="mb-1.5 mt-3 text-base font-bold text-ink">{children}</h2>,
                                 h3: ({children}) => <h3 className="mb-1 mt-2.5 text-[15px] font-semibold text-ink">{children}</h3>,
+                                h4: ({children}) => <h4 className="mb-1 mt-2.5 text-[14px] font-semibold text-ink">{children}</h4>,
                                 p: ({children}) => <p className="mb-2.5 leading-[1.75] last:mb-0">{children}</p>,
                                 ul: ({children}) => <ul className="mb-2.5 list-disc space-y-1 pl-5 marker:text-brown">{children}</ul>,
                                 ol: ({children}) => <ol className="mb-2.5 list-decimal space-y-1.5 pl-5 marker:font-semibold marker:text-brown">{children}</ol>,
@@ -92,6 +93,7 @@ export function ChatMessage({message}: ChatMessageProps) {
                                                 alt={alt ?? "参考图片"}
                                                 className="aspect-[16/10] max-h-[300px] w-full object-cover"
                                                 loading="lazy"
+                                                referrerPolicy="no-referrer"
                                             />
                                         ) : null}
                                         {alt ? (

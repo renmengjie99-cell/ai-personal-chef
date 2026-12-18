@@ -11,7 +11,9 @@
 ## 功能特性
 
 - **多模态食材识别**：支持上传食材图片，由 `qwen3.5-plus`（DashScope OpenAI-compatible 接口）识别可见食材。
-- **联网食谱搜索**：通过 Tavily 搜索真实菜谱，优先使用带图片直链的搜索结果。
+- **联网食谱搜索**：支持 Tavily 搜索；没有可用 Tavily Key 时可切换免 Key 的 Bing 搜索（`SEARCH_PROVIDER=bing`），同时返回网页结果与经校验的图片直链。
+- **本地图片直传模型**：真实模式下，`/uploads/` 本地图片在发给模型前自动转为 base64 data URL，不配 OSS 也能让 `qwen3.5-plus` 真正识图。
+- **公网演示限流**：`RATE_LIMIT_PER_MINUTE` 按 IP 限制对话与上传频率，配合消息/文件大小校验，降低公开演示时的额度滥用风险。
 - **流式对话**：后端 `StreamingResponse` + 前端 `ReadableStream`，回答逐字输出。
 - **多轮会话记忆**：LangGraph `SqliteSaver` + `thread_id` 持久化历史，支持历史查询与清空。
 - **双存储后端**：默认本地图片上传（零配置），可切换阿里云 OSS 预签名上传。
@@ -78,7 +80,7 @@ cp .env.example .env
 docker compose up --build
 ```
 
-`DEMO_MODE=0` 且配置了 `DASHSCOPE_API_KEY` 时走真实模型与联网搜索。
+`DEMO_MODE=0` 且配置了 `DASHSCOPE_API_KEY` 时走真实模型与联网搜索。Tavily 没有可用额度时可以设 `SEARCH_PROVIDER=bing`，改用免 Key 的 Bing 网页/图片搜索；本地图片上传会自动转 base64 发给模型，无需额外配置 OSS。公网部署建议同时设置 `RATE_LIMIT_PER_MINUTE=10`。
 
 ### 方式三：本地开发
 
@@ -103,11 +105,13 @@ npm run dev                 # http://localhost:3000
 | `DASHSCOPE_API_KEY` | 空 | 通义千问/DashScope Key；为空时自动进入演示模式 |
 | `DASHSCOPE_BASE_URL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI-compatible 端点 |
 | `LLM_MODEL` | `qwen3.5-plus` | 多模态模型名 |
-| `TAVILY_API_KEY` | 空 | Tavily 搜索 Key |
+| `TAVILY_API_KEY` | 空 | Tavily 搜索 Key（配额用尽时可改用 `SEARCH_PROVIDER=bing`） |
+| `SEARCH_PROVIDER` | `auto` | 搜索工具：`auto`（有 Tavily Key 用 Tavily，否则用 Bing）、`tavily`、`bing` |
 | `DEMO_MODE` | `0` | 设为 `1` 强制演示模式 |
 | `STORAGE_BACKEND` | `local` | `local` 或 `oss` |
 | `CORS_ORIGINS` | `http://localhost:3000,http://localhost:8001` | 允许的跨域来源 |
 | `MAX_UPLOAD_MB` | `5` | 图片上传大小上限 |
+| `RATE_LIMIT_PER_MINUTE` | `0` | 按 IP 的每分钟对话/上传请求上限；`0` 为关闭，公网演示建议设 `10` |
 | `OSS_*` | 空 | 使用 OSS 时填写 `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` / `OSS_BUCKET` 等 |
 | `LANGSMITH_*` | 空 | 可选：LangSmith 追踪 |
 
@@ -118,6 +122,10 @@ npm run dev                 # http://localhost:3000
 | 首页 | 带图片回答 | 多轮追问 |
 | :---: | :---: | :---: |
 | ![home](screenshots/01-home.png) | ![answer](screenshots/02-image-answer.png) | ![followup](screenshots/03-followup.png) |
+
+真实模式（上传冰箱照片 → 识别食材 → 检索带图食谱，需配置百炼 Key）：
+
+![real mode](screenshots/04-real-mode.png)
 
 ---
 
@@ -146,11 +154,11 @@ pytest -q
 
 | 检查项 | 结果 |
 | :--- | :--- |
-| 后端单元测试（配置、Markdown 过滤、上传、聊天接口） | 18 passed |
+| 后端单元测试（配置、Markdown 过滤、上传、聊天接口、真实模式辅助与限流） | 22 passed |
 | 前端静态构建（Next.js 16） | 通过 |
 | 演示模式评测（10 条：7 文本 + 3 图片） | 流式完成率 10/10，结构完整率 10/10，图片链接有效率 13/13，平均耗时 0.29s |
 | 演示模式 UI 流程（无 Key：示例图片 → 流式回答 → 追问） | 通过（见上方截图） |
-| 真实模型与联网搜索 | 需配置 DashScope / Tavily Key 后验证 |
+| 真实模式（`qwen3.5-plus` 识图 + Bing 搜索 + 本地图片上传） | 已实测：上传冰箱照片 → 识别食材 → 3 道带参考图食谱，单次约 30–45s（需自备百炼 Key） |
 
 演示模式评测脚本：`scripts/evaluate_demo.py`，完整明细见 [docs/evaluation.md](docs/evaluation.md)。
 该评测用于验证接口链路、流式输出、Demo 回放与图片链接格式，不代表真实大模型回答质量。
@@ -165,7 +173,9 @@ ai-personal-chef/
 │   ├── app/
 │   │   ├── main.py              # FastAPI 入口、CORS、静态前端、/uploads
 │   │   ├── config.py            # 环境变量与运行模式
-│   │   ├── personal_chief.py    # Agent、懒初始化、Demo 流、历史
+│   │   ├── personal_chief.py    # Agent、懒初始化、Demo 流、历史、本地图转 base64
+│   │   ├── web_search.py        # 免 Key 的 Bing 网页/图片搜索工具（Tavily 备选）
+│   │   ├── rate_limit.py        # 按 IP 的滑动窗口限流
 │   │   ├── markdown_filter.py   # 流式 Markdown 图片清洗
 │   │   ├── demo_store.py        # 演示模式会话历史
 │   │   ├── demo/fixtures.json   # 演示回答片段
@@ -197,7 +207,7 @@ ai-personal-chef/
 ## 设计取舍与已知局限
 
 - **演示模式用预置回答**：保证无 Key 也能演示 UI 与交互；真实效果需配置 DashScope 与 Tavily。
-- **本地图片上传 vs OSS**：本地存储让陌生人零配置运行；但远程模型供应商无法访问 `localhost` 图片，真实多模态场景建议 `STORAGE_BACKEND=oss` 或公网地址。
+- **本地图片上传 vs OSS**：本地存储让陌生人零配置运行；真实模式下后端会把 `/uploads/` 图片转成 base64 data URL 发给模型，所以不配 OSS 也能识图。`STORAGE_BACKEND=oss` 仍作为可选方案保留，适合大图或需要公网图片地址的场景。
 - **SQLite 会话存储**：适合单机演示；多用户/生产应换 Postgres 等持久化方案并增加鉴权。
 - **单用户演示**：没有登录、限流、配额控制；公网部署前应补充。
 - **模型名与端点可配置**：通过 `LLM_MODEL` 与 `DASHSCOPE_BASE_URL` 可切换其他 OpenAI-compatible 多模态模型。

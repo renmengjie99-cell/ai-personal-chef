@@ -22,6 +22,7 @@ if str(BACKEND) not in sys.path:
 # Must be set before importing app.config / app.main.
 os.environ["DEMO_MODE"] = "1"
 os.environ["STORAGE_BACKEND"] = "local"
+os.environ["RATE_LIMIT_PER_MINUTE"] = "0"  # 评测会连续发 10 条请求，关闭限流
 
 from app import config  # noqa: E402
 
@@ -161,10 +162,6 @@ def main() -> int:
     print(f"report: {out_path}")
     _temp_dir.cleanup()
     return 0 if (ok_stream == n and ok_structure == n and links_valid == links_total) else 1
-
-
-if __name__ == "__main__":
-    raise SystemExit(main())
 
 
 if __name__ == "__main__":

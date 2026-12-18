@@ -11,6 +11,7 @@ if str(BACKEND_DIR) not in sys.path:
 # Tests must never call a real model or real search API.
 os.environ["DEMO_MODE"] = "1"
 os.environ.setdefault("STORAGE_BACKEND", "local")
+os.environ.setdefault("RATE_LIMIT_PER_MINUTE", "0")
 
 from fastapi.testclient import TestClient  # noqa: E402
 

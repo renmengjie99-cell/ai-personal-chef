@@ -39,7 +39,7 @@
 }
 ```
 
-错误：`400` 扩展名/空文件/存储后端不匹配；`413` 超过大小限制。
+错误：`400` 扩展名/空文件/存储后端不匹配；`413` 超过大小限制；`429` 超过 `RATE_LIMIT_PER_MINUTE` 限流时返回「请求过于频繁，请稍后再试」。
 
 ## GET /api/v1/oss/presign?filename=xxx.png
 
@@ -73,7 +73,7 @@
 - `thread_id` 必填，最长 128；
 - `image_url` 可为空，且只接受 `http://`、`https://`、`/uploads/` 开头。
 
-响应：`text/event-stream` 原始文本流（逐段输出）；前端使用 `ReadableStream` 逐块拼接。
+响应：`text/event-stream` 原始文本流（逐段输出）；前端使用 `ReadableStream` 逐块拼接。真实模式下 `image_url` 为 `/uploads/...` 时，后端会读取对应文件转成 base64 data URL 发给模型，不要求图片公网可达。超过 `RATE_LIMIT_PER_MINUTE` 限流时返回 `429`。
 
 ## GET /api/v1/chat/messages?thread_id=thread-1
 

@@ -1,19 +1,23 @@
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
+import mimetypes
 import sqlite3
 from pathlib import Path
 
 from langchain.agents import create_agent
 from langchain.chat_models import init_chat_model
 from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_core.tools import tool
 from langchain_tavily import TavilySearch
 from langgraph.checkpoint.sqlite import SqliteSaver
 
 from app import config
 from app.common.logger import logger
 from app.markdown_filter import MarkdownImageFilter, sanitize_markdown_images
+from app.web_search import bing_search
 
 # 1. Agent 系统提示词
 system_prompt = """
@@ -24,9 +28,10 @@ system_prompt = """
 4.结构化方案输出：把排序后的食谱整理为一份结构清晰的建议报告，要包含食谱信息、得分、推荐理由、食谱的参考图片，帮助用户快速做出决策。
 
 参考图片的硬性要求：
-- 图片地址只能取 web_search 返回的 images 列表里的直链（通常以 .jpg/.jpeg/.png/.webp/.gif 结尾），用 ![菜名](图片直链) 展示。
+- 图片地址只能取 web_search 返回的 images 列表里的 url 字段（已经是可直接访问的图片直链，通常以 .jpg/.jpeg/.png/.webp/.gif 结尾），用 ![菜名](图片直链) 展示。
 - 普通网页、PDF、Facebook、Cookpad、下厨房等页面地址都不是图片，严禁写进 ![]()，否则页面会显示裂图。
 - 拿不到图片直链时，改为输出 [查看食谱页面](网页链接)，或者干脆不写参考图，绝对不要编造图片地址。
+- web_search 返回的 results 是网页搜索结果（title/url/content），images 是图片结果（url/page/title）；引用网页时用 [标题](url) 的普通链接格式。
 
 请严格按照流程，优先调用 web_search 工具搜索食谱，搜索不到的情况下才能自己发挥。
 """
@@ -53,19 +58,38 @@ def get_checkpointer() -> SqliteSaver:
     return _checkpointer
 
 
-def get_agent():
-    global _agent
-    if _agent is None:
-        if not config.DASHSCOPE_API_KEY:
-            raise RuntimeError("DASHSCOPE_API_KEY 未配置，无法启动真实模型")
+@tool
+def web_search(query: str) -> str:
+    """联网搜索食谱网页和参考图片。
 
-        web_search = TavilySearch(
+    query 填中文搜索词（如“番茄炒蛋 做法”）。返回 JSON 文本：
+    results 为网页结果（title/url/content），images 为可直接引用的图片直链（url/page/title）。
+    """
+    return json.dumps(bing_search(query), ensure_ascii=False)
+
+
+def _build_search_tool():
+    """按配置选择搜索工具：Tavily 或免 Key 的 Bing 搜索。"""
+    provider = config.SEARCH_PROVIDER
+    if provider == "auto":
+        provider = "tavily" if config.TAVILY_API_KEY else "bing"
+    if provider == "tavily" and config.TAVILY_API_KEY:
+        return TavilySearch(
             max_results=5,
             topic="general",
             # 让搜索结果带上图片直链，否则模型手里没有图片
             include_images=True,
             include_image_descriptions=True,
         )
+    return web_search
+
+
+def get_agent():
+    global _agent
+    if _agent is None:
+        if not config.DASHSCOPE_API_KEY:
+            raise RuntimeError("DASHSCOPE_API_KEY 未配置，无法启动真实模型")
+
         model = init_chat_model(
             model=config.LLM_MODEL,
             model_provider="openai",
@@ -74,7 +98,7 @@ def get_agent():
         )
         _agent = create_agent(
             model=model,
-            tools=[web_search],
+            tools=[_build_search_tool()],
             checkpointer=get_checkpointer(),
             system_prompt=system_prompt,
         )
@@ -112,6 +136,25 @@ async def demo_stream(prompt: str, image: str, thread_id: str):
     demo_store.add(thread_id, "assistant", full)
 
 
+def _image_to_model_url(image: str) -> str:
+    """把本地 /uploads/ 图片转成 data URL，云端多模态模型才能读取。
+
+    上传接口返回的是相对地址 `/uploads/<name>`，DashScope 无法访问 localhost；
+    这里在发给模型前把文件内容编码成 base64 data URL。http(s) 地址原样返回。
+    """
+    image = (image or "").strip()
+    if not image.startswith("/uploads/"):
+        return image
+    name = Path(image.split("?", 1)[0].split("#", 1)[0]).name
+    upload_root = config.UPLOAD_DIR.resolve()
+    path = (upload_root / name).resolve()
+    if upload_root not in path.parents or not path.is_file():
+        return image
+    mime = mimetypes.guess_type(path.name)[0] or "image/jpeg"
+    data = base64.b64encode(path.read_bytes()).decode("ascii")
+    return f"data:{mime};base64,{data}"
+
+
 # 3. 流式对话
 async def search_recipes(prompt: str, image: str, thread_id: str):
     """调用 agent 搜索食谱（真实模式）。"""
@@ -122,7 +165,7 @@ async def search_recipes(prompt: str, image: str, thread_id: str):
             message = HumanMessage(content=prompt)
         else:
             message = HumanMessage(content=[
-                {"type": "image", "url": image},
+                {"type": "image", "url": _image_to_model_url(image)},
                 {"type": "text", "text": prompt},
             ])
 
