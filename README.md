@@ -1,19 +1,202 @@
 # AI 私厨（AI Personal Chef）
 
-> 上传冰箱/厨房食材照片或输入食材清单，多模态 Agent 识别食材、联网搜索食谱并给出带评分和参考图的推荐。
+> 上传冰箱/厨房食材照片或输入食材清单，多模态 Agent 识别食材、联网搜索食谱，并按营养与难度给出带参考图的推荐报告。
 
-> 当前状态：仓库初始化完成，后续将补充演示模式、本地图片上传、测试、Docker 与评测说明。
+![demo](screenshots/demo.gif)
+
+`Python 3.11+` · `FastAPI` · `LangChain` · `Next.js` · `SQLite` · `MIT`
+
+---
+
+## 功能特性
+
+- **多模态食材识别**：支持上传食材图片，由 `qwen3.5-plus`（DashScope OpenAI-compatible 接口）识别可见食材。
+- **联网食谱搜索**：通过 Tavily 搜索真实菜谱，优先使用带图片直链的搜索结果。
+- **流式对话**：后端 `StreamingResponse` + 前端 `ReadableStream`，回答逐字输出。
+- **多轮会话记忆**：LangGraph `SqliteSaver` + `thread_id` 持久化历史，支持历史查询与清空。
+- **双存储后端**：默认本地图片上传（零配置），可切换阿里云 OSS 预签名上传。
+- **演示模式**：没有 API Key 或显式开启时，用预置回答流式回放，保证页面完整可演示。
+- **输出清洗**：流式过滤 Markdown 图片，避免模型把普通网页写进 `![]()` 导致裂图。
+- **服务端校验**：消息长度、线程标识、图片地址、文件类型/大小均在服务端校验。
+
+---
+
+## 架构
+
+```mermaid
+flowchart LR
+    Browser["Next.js 前端<br/>聊天 / 图片上传 / 流式渲染"] -->|"REST / 流式响应"| API["FastAPI 后端"]
+    API --> Chat["聊天接口<br/>参数校验"]
+    Chat -->|"DEMO_MODE=1"| Demo["Demo 回放<br/>fixtures.json"]
+    Chat -->|"真实模式"| Agent["LangChain create_agent"]
+    Agent --> LLM["Qwen3.5-Plus<br/>DashScope"]
+    Agent --> Tavily["Tavily Search"]
+    Agent --> CP[("SqliteSaver<br/>会话历史")]
+    API --> Files["图片上传<br/>本地存储 / OSS"]
+    Files --> Upload[("uploads / OSS")]
+```
+
+数据流：
+
+1. 前端上传图片（本地 `/api/v1/files/upload` 或 OSS 预签名）；
+2. 前端向 `/api/v1/chat/stream` 发送文本 + 图片地址 + `thread_id`；
+3. 后端按运行模式选择 Demo 回放或真实 Agent；
+4. 真实模式：Agent 识别图片 → 调用 Tavily → 生成带参考图的食谱报告 → 流式返回；
+5. 历史消息按 `thread_id` 存入 SQLite，页面刷新可恢复。
+
+更多设计说明见 [docs/architecture.md](docs/architecture.md)。
+
+---
+
+## 快速开始
+
+### 方式一：Docker 一键演示（无需 API Key）
+
+```bash
+docker compose up --build
+# 打开 http://localhost:8001
+```
+
+默认 `DEMO_MODE=1`、`STORAGE_BACKEND=local`，页面右上角显示“演示模式”，可以点击“使用示例图片”体验完整流程。
+
+### 方式二：真实模式（Docker）
+
+```bash
+cp .env.example .env
+# 编辑 .env，填写 DASHSCOPE_API_KEY、TAVILY_API_KEY；
+# 如使用 OSS 再填写 OSS_*，并把 STORAGE_BACKEND 改为 oss
+docker compose up --build
+```
+
+`DEMO_MODE=0` 且配置了 `DASHSCOPE_API_KEY` 时走真实模型与联网搜索。
+
+### 方式三：本地开发
+
+```bash
+# 后端
+cd backend
+pip install -r requirements.txt
+python -m app.main          # http://localhost:8001
+
+# 前端（另开终端）
+cd frontend
+npm install
+npm run dev                 # http://localhost:3000
+```
+
+前端开发模式下默认请求 `http://localhost:8001`；可通过 `NEXT_PUBLIC_API_BASE` 修改。
+
+### 环境变量
+
+| 变量 | 默认值 | 说明 |
+| :--- | :--- | :--- |
+| `DASHSCOPE_API_KEY` | 空 | 通义千问/DashScope Key；为空时自动进入演示模式 |
+| `DASHSCOPE_BASE_URL` | `https://dashscope.aliyuncs.com/compatible-mode/v1` | OpenAI-compatible 端点 |
+| `LLM_MODEL` | `qwen3.5-plus` | 多模态模型名 |
+| `TAVILY_API_KEY` | 空 | Tavily 搜索 Key |
+| `DEMO_MODE` | `0` | 设为 `1` 强制演示模式 |
+| `STORAGE_BACKEND` | `local` | `local` 或 `oss` |
+| `CORS_ORIGINS` | `http://localhost:3000,http://localhost:8001` | 允许的跨域来源 |
+| `MAX_UPLOAD_MB` | `5` | 图片上传大小上限 |
+| `OSS_*` | 空 | 使用 OSS 时填写 `OSS_ACCESS_KEY_ID` / `OSS_ACCESS_KEY_SECRET` / `OSS_BUCKET` 等 |
+| `LANGSMITH_*` | 空 | 可选：LangSmith 追踪 |
+
+---
+
+## 界面截图
+
+| 首页 | 带图片回答 | 多轮追问 |
+| :---: | :---: | :---: |
+| ![home](screenshots/01-home.png) | ![answer](screenshots/02-image-answer.png) | ![followup](screenshots/03-followup.png) |
+
+---
+
+## API
+
+| 方法 | 路径 | 说明 |
+| :--- | :--- | :--- |
+| `GET` | `/health` | 健康检查，返回运行模式与存储方式 |
+| `GET` | `/api/v1/config` | 前端配置：`demo_mode`、`storage_backend`、`max_upload_mb` |
+| `POST` | `/api/v1/files/upload` | 本地上传图片（multipart，字段名 `file`） |
+| `GET` | `/api/v1/oss/presign?filename=` | 获取 OSS 预签名上传地址（可选） |
+| `POST` | `/api/v1/chat/stream` | 流式对话，body：`message`、`image_url`、`thread_id` |
+| `GET` | `/api/v1/chat/messages?thread_id=` | 查询会话历史 |
+| `DELETE` | `/api/v1/chat/messages?thread_id=` | 清空会话历史 |
+
+详细请求/响应示例见 [docs/api.md](docs/api.md)。
+
+---
+
+## 测试与验证
+
+```bash
+cd backend
+pytest -q
+```
+
+| 检查项 | 结果 |
+| :--- | :--- |
+| 后端单元测试（配置、Markdown 过滤、上传、聊天接口） | 18 passed |
+| 前端静态构建（Next.js 16） | 通过 |
+| 演示模式 UI 流程（无 Key：示例图片 → 流式回答 → 追问） | 通过（见上方截图） |
+| 真实模型与联网搜索 | 需配置 DashScope / Tavily Key 后验证 |
+
+---
 
 ## 项目结构
 
 ```text
 ai-personal-chef/
-├── backend/        # FastAPI 后端：LangChain Agent + 会话记忆 + 文件上传
-├── frontend/       # Next.js 前端：聊天界面、图片上传、流式输出
-├── .env.example    # 环境变量模板
-└── .gitignore
+├── backend/
+│   ├── app/
+│   │   ├── main.py              # FastAPI 入口、CORS、静态前端、/uploads
+│   │   ├── config.py            # 环境变量与运行模式
+│   │   ├── personal_chief.py    # Agent、懒初始化、Demo 流、历史
+│   │   ├── markdown_filter.py   # 流式 Markdown 图片清洗
+│   │   ├── demo_store.py        # 演示模式会话历史
+│   │   ├── demo/fixtures.json   # 演示回答片段
+│   │   ├── api/v1/chat.py       # 对话 / 历史 / 清空
+│   │   ├── api/v1/files.py      # 本地图片上传
+│   │   └── api/v1/oss.py        # OSS 预签名（可选）
+│   ├── tests/                   # pytest
+│   ├── requirements.txt
+│   └── pytest.ini
+├── frontend/
+│   ├── app/page.tsx             # 聊天页面、示例图片/问题、模式徽标
+│   ├── components/              # ChatInput / ChatMessage / RecipeCard
+│   ├── lib/api.ts               # 配置、上传、流式聊天封装
+│   └── public/sample-fridge.png # 示例食材图片
+├── docs/                        # 架构、API、演示脚本
+├── screenshots/                 # 截图与 demo.gif
+├── Dockerfile
+├── docker-compose.yml
+├── .env.example
+├── .dockerignore
+└── LICENSE
 ```
 
-## 快速开始
+---
 
-详细启动方式与评测结果将在后续阶段补充。
+## 设计取舍与已知局限
+
+- **演示模式用预置回答**：保证无 Key 也能演示 UI 与交互；真实效果需配置 DashScope 与 Tavily。
+- **本地图片上传 vs OSS**：本地存储让陌生人零配置运行；但远程模型供应商无法访问 `localhost` 图片，真实多模态场景建议 `STORAGE_BACKEND=oss` 或公网地址。
+- **SQLite 会话存储**：适合单机演示；多用户/生产应换 Postgres 等持久化方案并增加鉴权。
+- **单用户演示**：没有登录、限流、配额控制；公网部署前应补充。
+- **模型名与端点可配置**：通过 `LLM_MODEL` 与 `DASHSCOPE_BASE_URL` 可切换其他 OpenAI-compatible 多模态模型。
+
+---
+
+## Roadmap
+
+- [ ] 增加多轮食谱追问的结构化卡片渲染
+- [ ] 增加会话列表侧栏与历史切换
+- [ ] 增加真实模式的评测脚本与评测报告
+- [ ] 增加可选登录与限流
+- [ ] 支持更多图片存储后端
+
+---
+
+## License
+
+[MIT](LICENSE)

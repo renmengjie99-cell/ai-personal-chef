@@ -1,0 +1,24 @@
+services:
+  web:
+    build: .
+    ports:
+      - "8001:8001"
+    environment:
+      # 默认零配置演示模式；在 .env 中设置 DEMO_MODE=0 并填写 Key 可切换真实模式
+      DEMO_MODE: ${DEMO_MODE:-1}
+      STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+      CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:3000,http://localhost:8001}
+      MAX_UPLOAD_MB: ${MAX_UPLOAD_MB:-5}
+      DASHSCOPE_API_KEY: ${DASHSCOPE_API_KEY:-}
+      DASHSCOPE_BASE_URL: ${DASHSCOPE_BASE_URL:-https://dashscope.aliyuncs.com/compatible-mode/v1}
+      LLM_MODEL: ${LLM_MODEL:-qwen3.5-plus}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
+      LANGSMITH_API_KEY: ${LANGSMITH_API_KEY:-}
+      LANGSMITH_TRACING: ${LANGSMITH_TRACING:-}
+      LANGSMITH_PROJECT: ${LANGSMITH_PROJECT:-ai-personal-chef}
+      OSS_ACCESS_KEY_ID: ${OSS_ACCESS_KEY_ID:-}
+      OSS_ACCESS_KEY_SECRET: ${OSS_ACCESS_KEY_SECRET:-}
+      OSS_BUCKET: ${OSS_BUCKET:-}
+      OSS_ENDPOINT: ${OSS_ENDPOINT:-oss-cn-beijing.aliyuncs.com}
+      OSS_REGION: ${OSS_REGION:-cn-beijing}
+    restart: unless-stopped
