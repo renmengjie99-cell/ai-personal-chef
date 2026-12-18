@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI 私厨 · 1 分钟演示视频</title>
+<style>
+  :root {
+    --ink: #150f08; --ink-soft: #5e5850; --muted: #8b8178;
+    --lime: #cdd150; --blue: #165de8; --paper: #fffdf9; --brown: #976344;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; min-height: 100vh; color: var(--ink);
+    font-family: "Segoe UI", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+    background:
+      radial-gradient(60rem 30rem at 8% -5%, #f6c9dfaa, transparent 60%),
+      radial-gradient(55rem 28rem at 95% 20%, #f8dfc4aa, transparent 60%),
+      radial-gradient(45rem 28rem at 40% 105%, #d9e2faaa, transparent 60%),
+      linear-gradient(120deg, #f7e3ee 0%, #eee5eb 26%, #f4eff6 52%, #f8eee2 78%, #f6e2d2 100%);
+    display: flex; align-items: center; justify-content: center; padding: 28px 16px;
+  }
+  main { width: 100%; max-width: 1180px; }
+  header { display: flex; align-items: center; gap: 14px; margin: 0 4px 16px; }
+  .logo {
+    width: 48px; height: 48px; border-radius: 16px; background: var(--ink); color: var(--lime);
+    display: grid; place-items: center; font-weight: 700; font-size: 22px; flex: none;
+    box-shadow: 0 12px 24px -12px rgba(21, 15, 8, .65);
+  }
+  h1 { margin: 0; font-size: clamp(20px, 2.6vw, 28px); letter-spacing: -.01em; }
+  header p { margin: 4px 0 0; color: var(--ink-soft); font-size: 13px; }
+  .card {
+    background: rgba(255, 253, 249, .72); border: 1px solid rgba(255, 255, 255, .85);
+    border-radius: 28px; padding: 12px; backdrop-filter: blur(16px);
+    box-shadow: 0 30px 70px -40px rgba(21, 15, 8, .55);
+  }
+  video {
+    display: block; width: 100%; height: auto; border-radius: 20px; background: #150f08;
+    aspect-ratio: 16 / 10;
+  }
+  .meta {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 14px 8px 4px;
+  }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; }
+  .chip {
+    display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 999px;
+    font-size: 12.5px; font-weight: 600; color: var(--ink-soft);
+  }
+  .chip i { width: 7px; height: 7px; border-radius: 999px; background: var(--lime); display: inline-block; }
+  .c1 { background: #f6dce9; } .c2 { background: #dce6fb; } .c3 { background: #dcefe9; } .c4 { background: #fae9b8; }
+  .actions { display: flex; flex-wrap: wrap; gap: 10px; }
+  a.btn {
+    display: inline-flex; align-items: center; gap: 6px; text-decoration: none; font-size: 13.5px;
+    font-weight: 600; padding: 9px 16px; border-radius: 999px; transition: transform .15s ease, background .15s ease;
+  }
+  a.btn:active { transform: scale(.97); }
+  a.dark { background: var(--ink); color: var(--paper); }
+  a.dark:hover { background: #2b2116; }
+  a.light { background: #fff; color: var(--ink); border: 1px solid rgba(21, 15, 8, .08); }
+  a.light:hover { background: #f7f1e7; }
+  footer { margin: 14px 4px 0; color: var(--muted); font-size: 12px; line-height: 1.7; }
+  footer code { font-family: ui-monospace, Consolas, monospace; color: var(--ink-soft); }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="logo">私</div>
+    <div>
+      <h1>AI 私厨 · 1 分钟演示视频</h1>
+      <p>上传冰箱食材照片，多模态 Agent 识别食材、联网检索食谱，生成带参考图的推荐报告</p>
+    </div>
+  </header>
+
+  <section class="card">
+    <video controls playsinline preload="metadata" poster="demo-poster.jpg">
+      <source src="demo.mp4" type="video/mp4">
+      你的浏览器不支持 HTML5 视频，请<a href="demo.mp4">下载视频</a>观看。
+    </video>
+    <div class="meta">
+      <div class="chips">
+        <span class="chip c1"><i></i>58 秒 · 1440×900</span>
+        <span class="chip c2"><i></i>真实模式实录</span>
+        <span class="chip c3"><i></i>模型等待已剪掉</span>
+        <span class="chip c4"><i></i>流式输出 1.25× 加速</span>
+      </div>
+      <div class="actions">
+        <a class="btn dark" href="https://github.com/renmengjie99-cell/ai-personal-chef">GitHub 仓库</a>
+        <a class="btn light" href="demo.mp4" download>下载 MP4</a>
+      </div>
+    </div>
+  </section>
+
+  <footer>
+    画面内容：美食杂志风界面 → 上传冰箱照片提问 → qwen3.5-plus 识图 + Bing 联网检索 + 流式带图报告 → 新建会话 → 「我有鸡蛋和番茄」→ 带图食谱 → 结尾页。<br>
+    源码：<code>github.com/renmengjie99-cell/ai-personal-chef</code>
+  </footer>
+</main>
+</body>
+</html>
