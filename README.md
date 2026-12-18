@@ -2,7 +2,9 @@
 
 > 上传冰箱/厨房食材照片或输入食材清单，多模态 Agent 识别食材、联网搜索食谱，并按营养与难度给出带参考图的推荐报告。
 
-![demo](screenshots/demo.gif)
+[![▶ 观看 1 分钟演示视频](screenshots/demo-poster.jpg)](screenshots/demo.mp4)
+
+▶ **演示视频**：[screenshots/demo.mp4](screenshots/demo.mp4)（约 58 秒 · 真实模式实录 · 模型等待时间已剪掉，流式输出局部加速） · [GIF 预览](screenshots/demo.gif)
 
 `Python 3.11+` · `FastAPI` · `LangChain` · `Next.js` · `SQLite` · `MIT`
 
@@ -127,6 +129,12 @@ npm run dev                 # http://localhost:3000
 
 ![real mode](screenshots/04-real-mode.png)
 
+### 演示视频
+
+- 文件：[screenshots/demo.mp4](screenshots/demo.mp4)（1440×900，H.264，30fps，约 58 秒，约 5MB），封面图 `screenshots/demo-poster.jpg`
+- 内容：美食杂志风界面 → 上传冰箱照片并提问 → 真实模式（`qwen3.5-plus` 识图 + Bing 联网检索 + 流式带图报告）→ 新建会话 → 文本提问「我有鸡蛋和番茄」→ 带图食谱 → 结尾页
+- 为控制时长：两轮真实模型等待（约 13s / 12s）已剪掉，只保留短暂「思考中」画面，流式输出按 1.25× 加速，画面顶部有中文字幕说明
+
 ---
 
 ## API
@@ -194,7 +202,7 @@ ai-personal-chef/
 │       ├── images/              # 菜品与食材演示图（来源见 docs/image-credits.md）
 │       └── sample-fridge.png    # 示例食材图片
 ├── docs/                        # 架构、API、演示脚本、评测、图片授权
-├── screenshots/                 # 截图与 demo.gif
+├── screenshots/                 # 截图、demo.gif、demo.mp4 与视频封面
 ├── Dockerfile
 ├── docker-compose.yml
 ├── .env.example

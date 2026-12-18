@@ -156,7 +156,10 @@ def _image_to_model_url(image: str) -> str:
 
 
 # 3. 流式对话
-async def search_recipes(prompt: str, image: str, thread_id: str):
+# 注意：这里刻意写成同步生成器（def + yield），Starlette 会把同步迭代器放到线程池里消费，
+# 不会阻塞事件循环；若写成 async def，内部的同步 agent.stream() 会卡住整个服务，
+# 导致模型生成期间静态图片/配置请求都无法响应。
+def search_recipes(prompt: str, image: str, thread_id: str):
     """调用 agent 搜索食谱（真实模式）。"""
     logger.info(f"[用户]: {prompt}, image: {image}, thread_id: {thread_id}")
     try:
