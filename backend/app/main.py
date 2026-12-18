@@ -14,7 +14,7 @@ if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from app import config
-from app.api.v1 import chat, oss
+from app.api.v1 import chat, files, oss
 from app.common.logger import setup_logging
 
 # 初始化日志配置
@@ -36,11 +36,35 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-# 2.挂载路由
+# 2. 基础状态与配置接口
+@app.get("/health")
+def health():
+    return {
+        "status": "ok",
+        "demo_mode": config.DEMO_MODE,
+        "storage_backend": config.STORAGE_BACKEND,
+    }
+
+
+@app.get("/api/v1/config")
+def get_config():
+    return {
+        "demo_mode": config.DEMO_MODE,
+        "storage_backend": config.STORAGE_BACKEND,
+        "max_upload_mb": config.MAX_UPLOAD_MB,
+    }
+
+
+# 3. 挂载路由
 app.include_router(chat.router, prefix="/api/v1", tags=["对话"])
+app.include_router(files.router, prefix="/api/v1", tags=["文件上传"])
 app.include_router(oss.router, prefix="/api/v1", tags=["申请上传签名url"])
 
-# 3.挂载前端资源
+# 4. 上传文件静态目录（必须放在前端根路径 mount 之前）
+config.UPLOAD_DIR.mkdir(parents=True, exist_ok=True)
+app.mount("/uploads", StaticFiles(directory=str(config.UPLOAD_DIR)), name="uploads")
+
+# 5. 挂载前端资源
 static_dir = os.path.join(os.path.dirname(__file__), "static")
 if os.path.exists(static_dir):
     app.mount("/", StaticFiles(directory=static_dir, html=True), name="static")
@@ -71,5 +95,5 @@ if __name__ == "__main__":
         host="127.0.0.1",
         port=8001,
         reload=True,
-        reload_excludes=["app/db/*", "__pycache__/*", "*.pyc"],
+        reload_excludes=["app/db/*", "app/uploads/*", "__pycache__/*", "*.pyc"],
     )

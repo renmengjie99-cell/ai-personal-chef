@@ -1,4 +1,4 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from fastapi.responses import StreamingResponse
 
 from app import config
@@ -12,17 +12,47 @@ from app.personal_chief import (
 
 router = APIRouter()
 
+MAX_MESSAGE_LENGTH = 2000
+MAX_THREAD_ID_LENGTH = 128
+MAX_IMAGE_URL_LENGTH = 2048
+
+
+def _validate_request(request: ChatRequest) -> tuple[str, str, str]:
+    message = (request.message or "").strip()
+    image_url = (request.image_url or "").strip()
+    thread_id = (request.thread_id or "").strip()
+
+    if not thread_id:
+        raise HTTPException(status_code=400, detail="thread_id 不能为空")
+    if len(thread_id) > MAX_THREAD_ID_LENGTH:
+        raise HTTPException(status_code=400, detail="thread_id 过长")
+    if len(message) > MAX_MESSAGE_LENGTH:
+        raise HTTPException(status_code=400, detail="消息内容过长（最多 2000 字）")
+    if not message and not image_url:
+        raise HTTPException(status_code=400, detail="消息内容和图片不能同时为空")
+    if image_url:
+        if len(image_url) > MAX_IMAGE_URL_LENGTH:
+            raise HTTPException(status_code=400, detail="图片地址过长")
+        if not image_url.startswith(("http://", "https://", "/uploads/")):
+            raise HTTPException(status_code=400, detail="图片地址格式不支持")
+
+    return message, image_url, thread_id
+
 
 @router.post("/chat/stream")
 async def chat_endpoint(request: ChatRequest):
     """流式对话"""
+    message, image_url, thread_id = _validate_request(request)
+
     if config.DEMO_MODE:
-        stream = demo_stream(request.message, request.image_url or "", request.thread_id)
+        stream = demo_stream(message, image_url, thread_id)
     else:
-        stream = search_recipes(request.message, request.image_url, request.thread_id)
+        stream = search_recipes(message, image_url, thread_id)
+
     return StreamingResponse(
         stream,
         media_type="text/event-stream",
+        headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
     )
 
 
