@@ -22,46 +22,18 @@
 
 ## 项目闭环
 
-```mermaid
-flowchart LR
-    subgraph FE["前端 Next.js 控制台"]
-        A["上传食材图 / 输入食材清单"]
-        B["流式渲染报告<br/>多轮追问 / 刷新恢复"]
-    end
+![AI 私厨 · 项目闭环](docs/project-loop.png)
 
-    subgraph BE["FastAPI 后端（闭环核心）"]
-        C["接入层<br/>参数校验 · CORS · 按 IP 限流"]
-        M{"运行模式<br/>DEMO_MODE"}
-        U["文件服务<br/>本地上传 / OSS 预签名"]
-        IMG["图片入模转换<br/>/uploads → base64 data URL"]
-        AG["LangChain create_agent<br/>系统提示词 + 工具调用"]
-        T["web_search 工具<br/>Tavily / 免 Key Bing 备选"]
-        LLM["Qwen3.5-Plus 多模态模型"]
-        F["流式输出治理<br/>Markdown 图片过滤"]
-        CP[("SqliteSaver<br/>personal_chief.db")]
-        DM["Demo 回放<br/>fixtures.json"]
-        DD[("SQLite<br/>demo_history.db")]
-    end
-
-    A --> C --> M
-    M -->|"真实模式"| U --> IMG --> AG
-    AG --> LLM
-    AG --> T
-    AG --> CP
-    AG --> F --> B
-    M -->|"DEMO_MODE=1 或无 Key"| DM
-    DM --> DD --> F
-    B -->|"下一轮 message + image_url + thread_id"| C
-```
+> 高清原图：[PNG](docs/project-loop.png) · [可编辑 SVG](docs/project-loop.svg)（2560×1500，可直接导入 Figma / draw.io 二次编辑）
 
 | 闭环环节 | 发生了什么 | 关键实现 |
 | :--- | :--- | :--- |
-| **1. 输入** | 上传食材照片或直接输入食材清单，前端带上 `thread_id` 发起对话 | `files.py` 本地存储 / `oss.py` 预签名；`GET /api/v1/config` 驱动前端选择上传方式 |
-| **2. 理解** | 多模态模型识别照片中的可见食材，结合清单整理“当前可用食材” | `personal_chief.py` 中 `get_agent()` + 系统提示词；本地图片自动转 base64 data URL 送入模型 |
-| **3. 检索** | Agent 调用 `web_search` 工具检索食谱网页与参考图 | `SEARCH_PROVIDER=auto/tavily/bing`；`web_search.py` 抓取 Bing 网页 + 图片并校验直链可用性 |
-| **4. 生成与输出** | 模型按营养、难度评分排序，流式输出带参考图的 Markdown 报告 | `agent.stream(..., stream_mode="messages")` + `MarkdownImageFilter` + `StreamingResponse` |
-| **5. 记忆** | 会话按 `thread_id` 持久化，追问能沿用上下文，刷新页面可恢复历史 | LangGraph `SqliteSaver`（`personal_chief.db`）；Demo 模式用 `demo_history.db` |
-| **6. 降级与验证** | 没有 Key 自动切换 Demo；模型异常返回可读提示；评测验证整条链路 | 懒初始化 + `fixtures.json` 流式回放；`scripts/evaluate_demo.py` + 22 个后端测试 |
+| **1. 输入食材** | 上传冰箱/厨房照片，或直接输入食材清单；前端带上 `thread_id` 发起对话 | `files.py` 本地存储 / `oss.py` 预签名；`POST /api/v1/files/upload` 校验类型与大小，返回 `/uploads/<uuid>.<ext>` |
+| **2. 多模态识别** | 多模态模型识别照片中的可见食材，结合清单整理“当前可用食材” | `personal_chief.py` 中 `create_agent` + 系统提示词；`_image_to_model_url()` 把本地 `/uploads` 图片转 base64 data URL 入模 |
+| **3. 联网检索** | Agent 决策调用 `web_search` 工具检索食谱网页与参考图 | `SEARCH_PROVIDER=auto/tavily/bing`；`web_search.py` 抓取 Bing 网页 + 图片并并发校验图片直链可用性 |
+| **4. 生成报告** | 模型按营养与难度评分排序，流式输出带参考图的 Markdown 报告 | `agent.stream(..., stream_mode="messages")` + `MarkdownImageFilter`（保留图片直链、非图链接降级）+ `StreamingResponse` |
+| **5. 流式渲染（含降级）** | 前端逐块解码渲染为菜品卡片；无 Key 时以同一流式格式回放 Demo 回答 | 前端 `fetch + ReadableStream` + 图片 `no-referrer`；后端 `demo_stream()` 回放 `fixtures.json`，写入 `demo_history.db` |
+| **6. 记忆与下一轮** | 同一 `thread_id` 的消息持久化，追问自动带入上下文，刷新可恢复、可清空 | LangGraph `SqliteSaver`（`personal_chief.db`）；`GET / DELETE /api/v1/chat/messages`；下一轮复用同一 `thread_id` 回到步骤 1 |
 
 **闭环不只是“问一句答一句”**：
 
