@@ -1,0 +1,46 @@
+"""Simple SQLite history store used by demo mode."""
+from __future__ import annotations
+
+import sqlite3
+import time
+
+from . import config
+
+DB_PATH = config.DB_DIR / "demo_history.db"
+
+
+def _conn() -> sqlite3.Connection:
+    config.DB_DIR.mkdir(parents=True, exist_ok=True)
+    con = sqlite3.connect(str(DB_PATH))
+    con.execute(
+        """CREATE TABLE IF NOT EXISTS demo_messages (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            thread_id TEXT NOT NULL,
+            role TEXT NOT NULL,
+            content TEXT NOT NULL,
+            ts REAL NOT NULL
+        )"""
+    )
+    return con
+
+
+def add(thread_id: str, role: str, content: str) -> None:
+    with _conn() as con:
+        con.execute(
+            "INSERT INTO demo_messages(thread_id, role, content, ts) VALUES (?,?,?,?)",
+            (thread_id, role, content, time.time()),
+        )
+
+
+def get(thread_id: str) -> list[dict[str, str]]:
+    with _conn() as con:
+        rows = con.execute(
+            "SELECT role, content FROM demo_messages WHERE thread_id=? ORDER BY id",
+            (thread_id,),
+        ).fetchall()
+    return [{"role": role, "content": content} for role, content in rows]
+
+
+def clear(thread_id: str) -> None:
+    with _conn() as con:
+        con.execute("DELETE FROM demo_messages WHERE thread_id=?", (thread_id,))

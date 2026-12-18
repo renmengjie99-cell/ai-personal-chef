@@ -1,46 +1,21 @@
-from langchain.chat_models import init_chat_model
-from langchain_tavily import TavilySearch
-from langchain.agents import create_agent
-from langgraph.checkpoint.sqlite import SqliteSaver
-from langchain_core.messages import HumanMessage, AIMessageChunk, AIMessage
-from app.common.logger import logger
+from __future__ import annotations
+
+import asyncio
+import json
 import sqlite3
-import os
-import re
+from pathlib import Path
 
-# 1.加载环境变量
-from dotenv import load_dotenv
-load_dotenv()
+from langchain.agents import create_agent
+from langchain.chat_models import init_chat_model
+from langchain_core.messages import AIMessage, AIMessageChunk, HumanMessage
+from langchain_tavily import TavilySearch
+from langgraph.checkpoint.sqlite import SqliteSaver
 
-# 2.web搜索工具，使用tavily作为web搜索工具
-web_search = TavilySearch(
-    max_results=5,
-    topic="general",
-    # 让搜索结果带上图片直链，否则模型手里没有图片，只能拿网页地址硬凑
-    include_images=True,
-    include_image_descriptions=True
-)
+from app import config
+from app.common.logger import logger
+from app.markdown_filter import MarkdownImageFilter, sanitize_markdown_images
 
-# 3.多模态模型
-model = init_chat_model(
-    model="qwen3.5-plus",  # 模型名称，这里选择qwen3.5-plus，这是一个多模态模型，支持图片、文本、音频、视频
-    model_provider="openai",
-    base_url=os.getenv("DASHSCOPE_BASE_URL"),
-    api_key=os.getenv("DASHSCOPE_API_KEY")
-)
-
-# 4.初始化checkpoint
-# 连接sqlite（数据库固定放在 app/db 下，避免依赖启动时的工作目录）
-db_dir = os.path.join(os.path.dirname(os.path.abspath(__file__)), "db")
-os.makedirs(db_dir, exist_ok=True)
-connection = sqlite3.connect(os.path.join(db_dir, "personal_chief.db"), check_same_thread=False)
-# 初始化checkpointer
-checkpointer = SqliteSaver(connection)
-# 自动建表
-checkpointer.setup()
-
-
-# 5.Agent系统提示词
+# 1. Agent 系统提示词
 system_prompt = """
 你是一名私人厨师。收到用户提供的食材照片或清单后，请按以下流程操作：
 1.识别和评估食材：若用户提供照片，首先辨识所有可见食材。基于食材的外观状态，评估其新鲜度与可用量，整理出一份“当前可用食材清单”。
@@ -56,103 +31,90 @@ system_prompt = """
 请严格按照流程，优先调用 web_search 工具搜索食谱，搜索不到的情况下才能自己发挥。
 """
 
+# 2. 懒初始化：没有 Key 时也能导入模块并运行演示模式
+_agent = None
+_checkpointer = None
+_connection = None
+_fixtures = None
 
-# 5.1 输出清洗：模型偶尔仍会把网页链接塞进 ![]()，这里统一改成普通链接，避免裂图
-_IMAGE_EXTS = (".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".svg", ".avif")
-
-
-def _is_direct_image_url(url: str) -> bool:
-    """判断是否是浏览器能直接当图片加载的地址。"""
-    u = (url or "").strip().strip("<>")
-    if not u:
-        return False
-    low = u.lower()
-    if low.startswith("data:image/"):
-        return True
-    if low.startswith(("http://", "https://", "/")):
-        # 去掉查询参数再判断扩展名，例如 xxx.jpg?imageView2/...
-        path = low.split("?", 1)[0].split("#", 1)[0]
-        return path.endswith(_IMAGE_EXTS)
-    return False
+FIXTURE_PATH = Path(__file__).resolve().parent / "demo" / "fixtures.json"
 
 
-def _find_url_end(text: str, start: int) -> int:
-    """找与 ( 配对的 )，兼容 URL 本身带括号的情况。"""
-    depth = 0
-    for i in range(start, min(len(text), start + 1000)):
-        ch = text[i]
-        if ch == "(":
-            depth += 1
-        elif ch == ")":
-            if depth == 0:
-                return i
-            depth -= 1
-        elif ch == "\n":
-            return -1
-    return -1
+def get_checkpointer() -> SqliteSaver:
+    global _checkpointer, _connection
+    if _checkpointer is None:
+        config.DB_DIR.mkdir(parents=True, exist_ok=True)
+        _connection = sqlite3.connect(
+            str(config.DB_DIR / "personal_chief.db"),
+            check_same_thread=False,
+        )
+        _checkpointer = SqliteSaver(_connection)
+        _checkpointer.setup()
+    return _checkpointer
 
 
-class MarkdownImageFilter:
-    """流式过滤 Markdown 图片，跨 chunk 也能完整识别 ![alt](url)。"""
+def get_agent():
+    global _agent
+    if _agent is None:
+        if not config.DASHSCOPE_API_KEY:
+            raise RuntimeError("DASHSCOPE_API_KEY 未配置，无法启动真实模型")
 
-    MAX_PENDING = 1500
-
-    def __init__(self) -> None:
-        self._pending = ""
-
-    def feed(self, text: str) -> str:
-        self._pending += text
-        out: list[str] = []
-        while True:
-            start = self._pending.find("![")
-            if start == -1:
-                # 结尾单独一个 "!" 先留到下一块，防止 "!" 和 "[" 被拆开
-                if self._pending.endswith("!"):
-                    out.append(self._pending[:-1])
-                    self._pending = "!"
-                else:
-                    out.append(self._pending)
-                    self._pending = ""
-                break
-
-            out.append(self._pending[:start])
-            rest = self._pending[start:]
-            close = rest.find("](", 2)
-            end = _find_url_end(rest, close + 2) if close != -1 else -1
-            if end == -1:
-                if len(rest) > self.MAX_PENDING:
-                    out.append(rest)
-                    self._pending = ""
-                else:
-                    self._pending = rest
-                break
-
-            alt = rest[2:close]
-            url = rest[close + 2:end].strip()
-            if _is_direct_image_url(url):
-                out.append(rest[:end + 1])
-            else:
-                out.append(f"[{alt}]({url})")
-            self._pending = rest[end + 1:]
-        return "".join(out)
-
-    def flush(self) -> str:
-        text, self._pending = self._pending, ""
-        return text
+        web_search = TavilySearch(
+            max_results=5,
+            topic="general",
+            # 让搜索结果带上图片直链，否则模型手里没有图片
+            include_images=True,
+            include_image_descriptions=True,
+        )
+        model = init_chat_model(
+            model=config.LLM_MODEL,
+            model_provider="openai",
+            base_url=config.DASHSCOPE_BASE_URL,
+            api_key=config.DASHSCOPE_API_KEY,
+        )
+        _agent = create_agent(
+            model=model,
+            tools=[web_search],
+            checkpointer=get_checkpointer(),
+            system_prompt=system_prompt,
+        )
+    return _agent
 
 
-_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\(([^)\n]+)\)")
+def _load_fixtures() -> dict:
+    global _fixtures
+    if _fixtures is None:
+        _fixtures = json.loads(FIXTURE_PATH.read_text(encoding="utf-8"))
+    return _fixtures
 
 
-def _image_to_link(match: re.Match) -> str:
-    """非图片直链转成普通链接，用于历史消息。"""
-    if _is_direct_image_url(match.group(2)):
-        return match.group(0)
-    return f"[{match.group(1)}]({match.group(2)})"
-# 6.创建代理与接口
-# 流式对话
+async def demo_stream(prompt: str, image: str, thread_id: str):
+    """演示模式：按预置片段流式回放，并写入演示历史库。"""
+    from app import demo_store
+
+    demo_store.add(thread_id, "user", prompt or ("[图片]" if image else ""))
+
+    fixtures = _load_fixtures()
+    if image:
+        key = "image"
+    elif any(word in (prompt or "") for word in ("详细", "做法", "怎么做")):
+        key = "followup"
+    else:
+        key = "default"
+
+    chunks = fixtures.get(key) or fixtures.get("default") or ["（演示模式）"]
+    full = ""
+    for chunk in chunks:
+        await asyncio.sleep(0.05)
+        full += chunk
+        yield chunk
+
+    demo_store.add(thread_id, "assistant", full)
+
+
+# 3. 流式对话
 async def search_recipes(prompt: str, image: str, thread_id: str):
-    """调用agent搜索食谱"""
+    """调用 agent 搜索食谱（真实模式）。"""
     logger.info(f"[用户]: {prompt}, image: {image}, thread_id: {thread_id}")
     try:
         # 判断是否有图片，封装不同格式的消息
@@ -161,15 +123,17 @@ async def search_recipes(prompt: str, image: str, thread_id: str):
         else:
             message = HumanMessage(content=[
                 {"type": "image", "url": image},
-                {"type": "text", "text": prompt}
+                {"type": "text", "text": prompt},
             ])
 
-        # 流式调用Agent
+        agent = get_agent()
+
+        # 流式调用 Agent
         image_filter = MarkdownImageFilter()
         for chunk, metadata in agent.stream(
             {"messages": [message]},
             {"configurable": {"thread_id": thread_id}},
-            stream_mode="messages"
+            stream_mode="messages",
         ):
             if isinstance(chunk, AIMessageChunk) and chunk.content:
                 content = chunk.content
@@ -189,19 +153,29 @@ async def search_recipes(prompt: str, image: str, thread_id: str):
         logger.error(f"\n[错误]: {str(e)}")
         yield "信息检索失败，试试看手动输入食物列表？"
 
-# 清空会话
+
+# 4. 清空会话
 def clear_messages(thread_id: str):
     """清空会话"""
     logger.info(f"清空历史消息，thread_id: {thread_id}")
-    checkpointer.delete_thread(thread_id)
+    if config.DEMO_MODE:
+        from app import demo_store
+        demo_store.clear(thread_id)
+    else:
+        get_checkpointer().delete_thread(thread_id)
 
-# 查询会话历史
-def get_messages(thread_id: str) -> list[dict[str, str]]:
+
+# 5. 查询会话历史
+def get_messages(thread_id: str) -> list[dict]:
     """获取会话历史"""
     logger.info(f"获取历史消息，thread_id: {thread_id}")
 
+    if config.DEMO_MODE:
+        from app import demo_store
+        return demo_store.get(thread_id)
+
     # 根据 thread_id 查询 checkpoint
-    checkpoint = checkpointer.get({"configurable": {"thread_id": thread_id}})
+    checkpoint = get_checkpointer().get({"configurable": {"thread_id": thread_id}})
 
     # 如果不存在，返回空列表
     if not checkpoint:
@@ -228,16 +202,7 @@ def get_messages(thread_id: str) -> list[dict[str, str]]:
             content = msg.content
             # 历史消息同样清洗，旧会话里的裂图重新打开也不会再显示破图图标
             if isinstance(content, str):
-                content = _IMAGE_RE.sub(_image_to_link, content)
+                content = sanitize_markdown_images(content)
             result.append({"role": "assistant", "content": content})
 
     return result
-
-
-# 7.创建Agent
-agent = create_agent(
-    model=model,  # 模型
-    tools=[web_search],  # 工具
-    checkpointer=checkpointer, # 记忆管理
-    system_prompt=system_prompt  # 系统提示词
-)

@@ -1,8 +1,14 @@
 from fastapi import APIRouter
-from app.models.schemas import ChatRequest
-# 完善接口
 from fastapi.responses import StreamingResponse
-from app.personal_chief import search_recipes, get_messages, clear_messages
+
+from app import config
+from app.models.schemas import ChatRequest
+from app.personal_chief import (
+    clear_messages,
+    demo_stream,
+    get_messages,
+    search_recipes,
+)
 
 router = APIRouter()
 
@@ -10,9 +16,13 @@ router = APIRouter()
 @router.post("/chat/stream")
 async def chat_endpoint(request: ChatRequest):
     """流式对话"""
+    if config.DEMO_MODE:
+        stream = demo_stream(request.message, request.image_url or "", request.thread_id)
+    else:
+        stream = search_recipes(request.message, request.image_url, request.thread_id)
     return StreamingResponse(
-        search_recipes(request.message, request.image_url, request.thread_id),
-        media_type="text/event-stream"
+        stream,
+        media_type="text/event-stream",
     )
 
 

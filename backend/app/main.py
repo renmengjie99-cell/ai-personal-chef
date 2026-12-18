@@ -13,6 +13,7 @@ from fastapi.staticfiles import StaticFiles
 if __name__ == "__main__":
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
+from app import config
 from app.api.v1 import chat, oss
 from app.common.logger import setup_logging
 
@@ -29,7 +30,7 @@ app = FastAPI(
 # 插件开发中，由于请求来自浏览器扩展环境，必须正确配置 CORS
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],  # 生产环境建议指定插件的 ID 或具体域名
+    allow_origins=config.CORS_ORIGINS,
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
