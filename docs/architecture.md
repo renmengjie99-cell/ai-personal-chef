@@ -1,5 +1,7 @@
 # 架构说明
 
+> 配套架构图：[architecture-diagram.png](architecture-diagram.png) · [architecture-diagram.svg](architecture-diagram.svg)
+
 ## 总览
 
 ```mermaid

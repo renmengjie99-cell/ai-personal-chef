@@ -12,6 +12,14 @@
 
 ---
 
+## 架构总览
+
+![AI 私厨 · 全栈架构与前后端交互时序图](docs/architecture-diagram.png)
+
+> 高清原图：[PNG](docs/architecture-diagram.png) · [可编辑 SVG](docs/architecture-diagram.svg)（2560×1520，可直接导入 Figma / draw.io 二次编辑）
+
+---
+
 ## 项目闭环
 
 ```mermaid
