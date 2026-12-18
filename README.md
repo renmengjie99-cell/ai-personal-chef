@@ -18,6 +18,16 @@
 - **演示模式**：没有 API Key 或显式开启时，用预置回答流式回放，保证页面完整可演示。
 - **输出清洗**：流式过滤 Markdown 图片，避免模型把普通网页写进 `![]()` 导致裂图。
 - **服务端校验**：消息长度、线程标识、图片地址、文件类型/大小均在服务端校验。
+- **美食杂志风界面**：柔粉 → 丁香紫 → 奶油色渐变底，大圆角白色卡片、胶囊输入条、食材圆图与菜品实拍图。
+
+### 界面风格
+
+前端参考 [AI Meal Planner & Recipe Keeper Mobile App UI Design](https://dribbble.com/shots/27590305-AI-Meal-Planner-Recipe-Keeper-Mobile-App-UI-Design) 的配色与卡片语言，做成“美食杂志”风格：
+
+- **左侧封面栏**：今日封面（番茄炒蛋主菜图）、今日备菜（番茄 / 鸡蛋 / 青椒 / 香葱圆图）、试试这样问（三条示例提问）。
+- **右侧对话卡片**：空会话时展示主厨问候、示例图片入口和“今日推荐”三张小卡片；回答中的 Markdown 图片会自动渲染成带图注的圆角菜品卡片。
+- **配色**：取色自参考稿的 `#EEE5EB` 丁香紫、`#CDD150` 青柠绿、`#165DE8` 钴蓝、`#976344` 暖棕、`#150F08` 墨色。
+- **演示图片**：主菜与食材图来自 Unsplash / Wikimedia Commons，作者与授权见 [docs/image-credits.md](docs/image-credits.md)。
 
 ---
 
@@ -138,7 +148,7 @@ pytest -q
 | :--- | :--- |
 | 后端单元测试（配置、Markdown 过滤、上传、聊天接口） | 18 passed |
 | 前端静态构建（Next.js 16） | 通过 |
-| 演示模式评测（10 条：7 文本 + 3 图片） | 流式完成率 10/10，结构完整率 10/10，图片链接有效率 3/3，平均耗时 0.25s |
+| 演示模式评测（10 条：7 文本 + 3 图片） | 流式完成率 10/10，结构完整率 10/10，图片链接有效率 13/13，平均耗时 0.29s |
 | 演示模式 UI 流程（无 Key：示例图片 → 流式回答 → 追问） | 通过（见上方截图） |
 | 真实模型与联网搜索 | 需配置 DashScope / Tavily Key 后验证 |
 
@@ -166,11 +176,14 @@ ai-personal-chef/
 │   ├── requirements.txt
 │   └── pytest.ini
 ├── frontend/
-│   ├── app/page.tsx             # 聊天页面、示例图片/问题、模式徽标
-│   ├── components/              # ChatInput / ChatMessage / RecipeCard
+│   ├── app/page.tsx             # 杂志风首页：封面栏、对话卡片、模式徽标
+│   ├── components/              # Welcome / ChatInput / ChatMessage / RecipeCard
 │   ├── lib/api.ts               # 配置、上传、流式聊天封装
-│   └── public/sample-fridge.png # 示例食材图片
-├── docs/                        # 架构、API、演示脚本
+│   ├── lib/showcase.ts          # 首页食材与今日推荐展示数据
+│   └── public/
+│       ├── images/              # 菜品与食材演示图（来源见 docs/image-credits.md）
+│       └── sample-fridge.png    # 示例食材图片
+├── docs/                        # 架构、API、演示脚本、评测、图片授权
 ├── screenshots/                 # 截图与 demo.gif
 ├── Dockerfile
 ├── docker-compose.yml
@@ -198,6 +211,12 @@ ai-personal-chef/
 - [ ] 增加真实模式的评测报告（Demo 模式评测见 [docs/evaluation.md](docs/evaluation.md)）
 - [ ] 增加可选登录与限流
 - [ ] 支持更多图片存储后端
+
+---
+
+## 图片与授权
+
+演示界面使用的菜品与食材照片来自 Unsplash（Unsplash License）与 Wikimedia Commons（Public Domain），完整作者、来源链接与授权说明见 [docs/image-credits.md](docs/image-credits.md)。
 
 ---
 

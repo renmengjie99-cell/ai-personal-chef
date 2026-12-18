@@ -1,8 +1,8 @@
 /**
- * 聊天消息组件
+ * 聊天消息组件（美食杂志风）
  */
 import {Message} from "@/types/chat";
-import {User, Bot, Loader2, ChefHat} from "lucide-react";
+import {User, Loader2, ChefHat} from "lucide-react";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 
@@ -12,76 +12,107 @@ interface ChatMessageProps {
 
 export function ChatMessage({message}: ChatMessageProps) {
     const isUser = message.role === "user";
+    const streaming = message.loading || message.streaming;
+
+    if (isUser) {
+        return (
+            <div className="flex justify-end animate-fade-in">
+                <div className="flex max-w-[88%] flex-row-reverse items-end gap-2.5">
+                    <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-white text-ink shadow-sm ring-1 ring-black/5">
+                        <User size={15}/>
+                    </div>
+                    <div className="rounded-[24px] rounded-br-[8px] bg-blue px-4 py-3 text-[14px] leading-relaxed text-white shadow-[0_14px_28px_-16px_rgba(22,93,232,0.9)]">
+                        {message.imageUrl && (
+                            <img
+                                src={message.imageUrl}
+                                alt="上传的食材图片"
+                                className="mb-2 max-h-48 w-auto max-w-[220px] rounded-[16px] object-cover ring-2 ring-white/30"
+                            />
+                        )}
+                        <p className="whitespace-pre-wrap">
+                            {typeof message.content === "string" ? message.content : JSON.stringify(message.content)}
+                        </p>
+                    </div>
+                </div>
+            </div>
+        );
+    }
 
     return (
-        <div className={`flex ${isUser ? "justify-end" : "justify-start"}`}>
-            <div
-                className={`flex gap-3 max-w-[85%] ${isUser ? "flex-row-reverse" : ""} animate-fade-in`}
-            >
-                {/* 头像 */}
-                <div
-                    className={`flex-shrink-0 w-9 h-9 rounded-full flex items-center justify-center shadow-md ${
-                        isUser
-                            ? "bg-gradient-to-br from-blue-400 to-blue-600"
-                            : "bg-gradient-to-br from-orange-400 to-red-500"
-                    }`}
-                >
-                    {message.loading || message.streaming ? (
-                        <Loader2 size={16} className="text-white animate-spin"/>
-                    ) : isUser ? (
-                        <User size={16} className="text-white"/>
+        <div className="flex justify-start animate-fade-in">
+            <div className="flex min-w-0 max-w-[94%] items-start gap-2.5">
+                <div className="mt-1 flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-ink text-lime shadow-[0_10px_18px_-10px_rgba(21,15,8,0.8)]">
+                    {streaming ? (
+                        <Loader2 size={15} className="animate-spin"/>
                     ) : (
-                        <ChefHat size={16} className="text-white"/>
+                        <ChefHat size={15}/>
                     )}
                 </div>
-
-                {/* 消息内容 */}
-                <div
-                    className={`rounded-2xl px-4 py-3 shadow-sm ${
-                        isUser
-                            ? "bg-gradient-to-br from-blue-500 to-blue-600 text-white"
-                            : "bg-white/90 text-gray-800 border border-gray-100"
-                    }`}
-                >
-                    {message.imageUrl && (
-                        <img
-                            src={message.imageUrl}
-                            alt="上传的图片"
-                            className="rounded-lg mb-2 max-w-48 object-cover"
-                        />
-                    )}
-                    {isUser ? (
-                        <p className="whitespace-pre-wrap leading-relaxed">
-                            {typeof message.content === 'string' ? message.content : JSON.stringify(message.content)}
-                        </p>
-                    ) : (
+                <div className="min-w-0 rounded-[24px] rounded-tl-[8px] bg-white/95 px-4 py-3.5 text-[14px] leading-relaxed text-ink-soft shadow-[0_18px_40px_-28px_rgba(21,15,8,0.5)] ring-1 ring-white md:px-5">
+                    <div className="mb-1.5 flex items-center gap-2 text-[10px] font-semibold uppercase tracking-[0.18em] text-muted">
+                        <span className="h-1.5 w-1.5 rounded-full bg-lime"/>
+                        AI 私厨 · 食谱建议
+                    </div>
+                    <div className="max-w-none [&>*:first-child]:mt-0">
                         <ReactMarkdown
                             remarkPlugins={[remarkGfm]}
                             components={{
-                                h1: ({children}) => <h1 className="text-xl font-bold mb-2 mt-3">{children}</h1>,
-                                h2: ({children}) => <h2 className="text-lg font-bold mb-2 mt-3">{children}</h2>,
-                                h3: ({children}) => <h3 className="text-base font-semibold mb-1 mt-2">{children}</h3>,
-                                p: ({children}) => <p className="mb-2 last:mb-0">{children}</p>,
-                                ul: ({children}) => <ul className="list-disc ml-4 mb-2 space-y-1">{children}</ul>,
-                                ol: ({children}) => <ol className="list-decimal ml-4 mb-2 space-y-1">{children}</ol>,
-                                li: ({children}) => <li className="mb-1 leading-relaxed">{children}</li>,
-                                a: ({href, children}) => <a href={href} className="text-blue-600 hover:underline" target="_blank" rel="noopener noreferrer">{children}</a>,
-                                strong: ({children}) => <strong className="font-semibold">{children}</strong>,
-                                em: ({children}) => <em className="italic">{children}</em>,
-                                code: ({children}) => <code className="bg-gray-100 px-1.5 py-0.5 rounded text-sm font-mono">{children}</code>,
-                                pre: ({children}) => <pre className="bg-gray-100 p-3 rounded-lg overflow-x-auto mb-2">{children}</pre>,
-                                blockquote: ({children}) => <blockquote className="border-l-4 border-orange-300 pl-3 italic text-gray-600 mb-2">{children}</blockquote>,
-                                table: ({children}) => <table className="w-full border-collapse border border-gray-300 mb-3">{children}</table>,
-                                thead: ({children}) => <thead className="bg-gray-50">{children}</thead>,
+                                h1: ({children}) => <h1 className="mb-1.5 mt-3 text-lg font-bold text-ink">{children}</h1>,
+                                h2: ({children}) => <h2 className="mb-1.5 mt-3 text-base font-bold text-ink">{children}</h2>,
+                                h3: ({children}) => <h3 className="mb-1 mt-2.5 text-[15px] font-semibold text-ink">{children}</h3>,
+                                p: ({children}) => <p className="mb-2.5 leading-[1.75] last:mb-0">{children}</p>,
+                                ul: ({children}) => <ul className="mb-2.5 list-disc space-y-1 pl-5 marker:text-brown">{children}</ul>,
+                                ol: ({children}) => <ol className="mb-2.5 list-decimal space-y-1.5 pl-5 marker:font-semibold marker:text-brown">{children}</ol>,
+                                li: ({children}) => <li className="leading-relaxed [&_ol]:mt-1 [&_ol]:mb-0 [&_ul]:mb-0 [&_ul]:mt-1 [&_ul]:space-y-0.5">{children}</li>,
+                                a: ({href, children}) => (
+                                    <a href={href} className="font-medium text-blue underline decoration-blue/30 underline-offset-2 hover:decoration-blue" target="_blank" rel="noopener noreferrer">
+                                        {children}
+                                    </a>
+                                ),
+                                strong: ({children}) => <strong className="font-semibold text-ink">{children}</strong>,
+                                em: ({children}) => <em className="italic text-ink-soft">{children}</em>,
+                                code: ({children}) => <code className="rounded-md bg-[#f3ece4] px-1.5 py-0.5 font-mono text-[12.5px] text-brown">{children}</code>,
+                                pre: ({children}) => <pre className="mb-2.5 overflow-x-auto rounded-[16px] bg-ink p-3.5 text-[12.5px] text-paper">{children}</pre>,
+                                blockquote: ({children}) => (
+                                    <blockquote className="my-3 rounded-[18px] border-l-4 border-lime bg-[#f7f1e7] px-4 py-3 text-[12.5px] leading-relaxed text-ink-soft [&_p]:mb-0">
+                                        {children}
+                                    </blockquote>
+                                ),
+                                table: ({children}) => <table className="mb-3 w-full border-collapse text-[13px]">{children}</table>,
+                                thead: ({children}) => <thead className="bg-[#f7f1e7]">{children}</thead>,
                                 tbody: ({children}) => <tbody>{children}</tbody>,
-                                tr: ({children}) => <tr className="border-b border-gray-200">{children}</tr>,
-                                th: ({children}) => <th className="border border-gray-300 px-3 py-2 text-left font-semibold bg-gray-50">{children}</th>,
-                                td: ({children}) => <td className="border border-gray-300 px-3 py-2">{children}</td>,
+                                tr: ({children}) => <tr className="border-b border-black/5">{children}</tr>,
+                                th: ({children}) => <th className="border-b border-black/5 px-2.5 py-2 text-left font-semibold text-ink">{children}</th>,
+                                td: ({children}) => <td className="border-b border-black/5 px-2.5 py-2">{children}</td>,
+                                img: ({src, alt}) => (
+                                    <span className="my-3 block overflow-hidden rounded-[20px] bg-[#f5efe6] shadow-[0_18px_36px_-22px_rgba(21,15,8,0.5)] ring-1 ring-black/5">
+                                        {typeof src === "string" && src ? (
+                                            <img
+                                                src={src}
+                                                alt={alt ?? "参考图片"}
+                                                className="aspect-[16/10] max-h-[300px] w-full object-cover"
+                                                loading="lazy"
+                                            />
+                                        ) : null}
+                                        {alt ? (
+                                            <span className="flex items-center gap-1.5 px-3.5 py-2 text-[11px] font-medium text-ink-soft">
+                                                <span className="h-1.5 w-1.5 rounded-full bg-lime"/>{alt}
+                                            </span>
+                                        ) : null}
+                                    </span>
+                                ),
                             }}
                         >
                             {String(message.content || "")}
                         </ReactMarkdown>
-                    )}
+                        {streaming && String(message.content || "").length === 0 && (
+                            <span className="inline-flex items-center gap-1 pt-1">
+                                <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brown"/>
+                                <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brown" style={{animationDelay: "0.15s"}}/>
+                                <span className="typing-dot h-1.5 w-1.5 rounded-full bg-brown" style={{animationDelay: "0.3s"}}/>
+                            </span>
+                        )}
+                    </div>
                 </div>
             </div>
         </div>

@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
     subgraph Client["浏览器"]
-        UI["Next.js 前端<br/>ChatInput / ChatMessage"]
+        UI["Next.js 前端<br/>Welcome / ChatInput / ChatMessage"]
     end
 
     subgraph Server["FastAPI 后端"]
