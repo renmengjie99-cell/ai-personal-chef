@@ -1,15 +1,42 @@
 /**
  * API 调用封装
  */
-const API_BASE = "http://localhost:8001";
+export interface AppConfig {
+    demo_mode: boolean;
+    storage_backend: string;
+    max_upload_mb?: number;
+}
+
+const API_BASE = process.env.NEXT_PUBLIC_API_BASE ?? "http://localhost:8001";
+
+async function readError(response: Response, fallback: string): Promise<string> {
+    try {
+        const data = await response.json();
+        if (typeof data?.detail === "string") return data.detail;
+    } catch {
+        // ignore json parse errors
+    }
+    return fallback;
+}
+
+/**
+ * 获取后端运行配置（演示/真实模式、存储方式）
+ */
+export async function getConfig(): Promise<AppConfig> {
+    const response = await fetch(`${API_BASE}/api/v1/config`);
+    if (!response.ok) {
+        throw new Error("获取配置失败");
+    }
+    return response.json();
+}
 
 /**
  * 获取 OSS 预签名上传 URL
  */
 export async function getOssPresignUrl(filename: string): Promise<{ uploadUrl: string; accessUrl: string; contentType: string }> {
-    const response = await fetch(`${API_BASE}/api/v1/oss/presign?filename=${filename}`);
+    const response = await fetch(`${API_BASE}/api/v1/oss/presign?filename=${encodeURIComponent(filename)}`);
     if (!response.ok) {
-        throw new Error("获取上传 URL 失败");
+        throw new Error(await readError(response, "获取上传 URL 失败"));
     }
     const data = await response.json();
     return {
@@ -48,6 +75,33 @@ export async function uploadImageToOss(file: File): Promise<string> {
 }
 
 /**
+ * 统一图片上传入口：按后端配置选择本地存储或 OSS
+ */
+export async function uploadImage(file: File): Promise<string> {
+    const cfg = await getConfig();
+
+    if (cfg.storage_backend === "oss") {
+        return uploadImageToOss(file);
+    }
+
+    const form = new FormData();
+    form.append("file", file);
+
+    const response = await fetch(`${API_BASE}/api/v1/files/upload`, {
+        method: "POST",
+        body: form,
+    });
+
+    if (!response.ok) {
+        throw new Error(await readError(response, "图片上传失败"));
+    }
+
+    const data = await response.json();
+    const url: string = data.url;
+    return url.startsWith("http") ? url : `${API_BASE}${url}`;
+}
+
+/**
  * 流式聊天
  */
 export async function streamChat(
@@ -56,12 +110,11 @@ export async function streamChat(
     image_url?: string,
     onError?: (error: Error) => void,
     onComplete?: () => void,
-    threadId?: string
+    threadId?: string,
+    signal?: AbortSignal
 ): Promise<void> {
     try {
-        const url = new URL(`${API_BASE}/api/v1/chat/stream`);
-
-        const response = await fetch(url.toString(), {
+        const response = await fetch(`${API_BASE}/api/v1/chat/stream`, {
             method: "POST",
             body: JSON.stringify({
                 message,
@@ -71,10 +124,11 @@ export async function streamChat(
             headers: {
                 "Content-Type": "application/json",
             },
+            signal,
         });
 
         if (!response.ok) {
-            throw new Error("请求失败");
+            throw new Error(await readError(response, "请求失败"));
         }
 
         const reader = response.body?.getReader();
@@ -102,8 +156,8 @@ export async function streamChat(
 /**
  * 获取聊天历史
  */
-export async function getChatHistory(threadId: string): Promise<{ role: string; content: string }[]> {
-    const response = await fetch(`${API_BASE}/api/v1/chat/messages?thread_id=${threadId}`);
+export async function getChatHistory(threadId: string): Promise<{ role: string; content: unknown }[]> {
+    const response = await fetch(`${API_BASE}/api/v1/chat/messages?thread_id=${encodeURIComponent(threadId)}`);
     if (!response.ok) {
         throw new Error("获取历史消息失败");
     }
@@ -115,7 +169,7 @@ export async function getChatHistory(threadId: string): Promise<{ role: string; 
  * 清空聊天历史
  */
 export async function clearChatHistory(threadId: string): Promise<void> {
-    const response = await fetch(`${API_BASE}/api/v1/chat/messages?thread_id=${threadId}`, {
+    const response = await fetch(`${API_BASE}/api/v1/chat/messages?thread_id=${encodeURIComponent(threadId)}`, {
         method: "DELETE",
     });
     if (!response.ok) {

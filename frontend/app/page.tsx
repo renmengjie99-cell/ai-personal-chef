@@ -4,14 +4,29 @@ import {useState, useEffect, useRef} from "react";
 import {Message} from "@/types/chat";
 import {ChatMessage} from "@/components/ChatMessage";
 import {ChatInput} from "@/components/ChatInput";
-import {uploadImageToOss, streamChat, getChatHistory, clearChatHistory} from "@/lib/api";
+import {
+    clearChatHistory,
+    getChatHistory,
+    getConfig,
+    streamChat,
+    uploadImage,
+} from "@/lib/api";
+import type {AppConfig} from "@/lib/api";
 import {generateUUID} from "@/lib/utils";
-import {UtensilsCrossed, ChefHat, Plus} from "lucide-react";
+import {UtensilsCrossed, ChefHat, Plus, ImagePlus} from "lucide-react";
+
+const SAMPLE_IMAGE_URL = "/sample-fridge.png";
+const SAMPLE_PROMPTS = [
+    "帮我看看能做什么",
+    "推荐一道简单的菜",
+    "我有鸡蛋和番茄",
+];
 
 export default function Home() {
     const [messages, setMessages] = useState<Message[]>([]);
     const [processing, setProcessing] = useState(false);
     const [threadId, setThreadId] = useState<string>("");
+    const [config, setConfig] = useState<AppConfig | null>(null);
     const messagesEndRef = useRef<HTMLDivElement>(null);
     const messageIdCounter = useRef(0);
 
@@ -65,10 +80,15 @@ export default function Home() {
         }
         setThreadId(storedThreadId);
         loadHistory(storedThreadId);
+
+        getConfig()
+            .then((cfg) => setConfig(cfg))
+            .catch((error) => console.error("获取配置失败:", error));
     }, []);
 
     // 新建会话
     const handleNewChat = async () => {
+        if (processing) return;
         // 清空当前会话历史
         if (threadId) {
             try {
@@ -109,10 +129,10 @@ export default function Home() {
 
         let imageUrl: string | undefined;
 
-        // 如果有图片，先上传到 OSS
+        // 如果有图片，按后端存储配置上传（local 或 OSS）
         if (file) {
             try {
-                imageUrl = await uploadImageToOss(file);
+                imageUrl = await uploadImage(file);
             } catch (error) {
                 console.error("图片上传失败:", error);
                 addMessage({
@@ -183,6 +203,26 @@ export default function Home() {
         }
     };
 
+    // 使用内置示例图片发起一次演示
+    const handleUseSampleImage = async () => {
+        if (processing) return;
+        try {
+            const response = await fetch(SAMPLE_IMAGE_URL);
+            if (!response.ok) {
+                throw new Error("示例图片加载失败");
+            }
+            const blob = await response.blob();
+            const file = new File([blob], "sample-fridge.png", {type: "image/png"});
+            await handleSend("帮我看看能做什么", file);
+        } catch (error) {
+            console.error("示例图片发送失败:", error);
+            addMessage({
+                role: "assistant",
+                content: "示例图片加载失败，请稍后重试或手动上传图片。",
+            });
+        }
+    };
+
     return (
         <div className="min-h-screen relative">
             {/* 背景 */}
@@ -195,19 +235,34 @@ export default function Home() {
 
             {/* 固定顶部标题栏 */}
             <header className="fixed top-0 left-0 right-0 z-50 p-4">
-                <div className="max-w-4xl mx-auto bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg border border-white/50 px-6 py-4 flex items-center justify-between">
+                <div className="max-w-4xl mx-auto bg-white/80 backdrop-blur-sm rounded-2xl shadow-lg border border-white/50 px-6 py-4 flex items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
                         <div className="p-2 bg-gradient-to-br from-orange-500 to-red-500 rounded-xl">
                             <ChefHat className="text-white" size={24}/>
                         </div>
                         <div>
-                            <h1 className="text-xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">AI 私人厨师</h1>
+                            <div className="flex items-center gap-2">
+                                <h1 className="text-xl font-bold bg-gradient-to-r from-orange-600 to-red-600 bg-clip-text text-transparent">AI 私人厨师</h1>
+                                {config && (
+                                    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-xs font-medium ${
+                                        config.demo_mode
+                                            ? "bg-amber-100 text-amber-700"
+                                            : "bg-green-100 text-green-700"
+                                    }`}>
+                                        <span className={`w-1.5 h-1.5 rounded-full ${
+                                            config.demo_mode ? "bg-amber-500" : "bg-green-500"
+                                        }`}/>
+                                        {config.demo_mode ? "演示模式" : "真实模式"}
+                                    </span>
+                                )}
+                            </div>
                             <p className="text-sm text-gray-500">上传食材图片，获取个性化食谱推荐</p>
                         </div>
                     </div>
                     <button
                         onClick={handleNewChat}
-                        className="flex items-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 text-white rounded-xl transition-colors"
+                        disabled={processing}
+                        className="flex items-center gap-2 px-4 py-2 bg-orange-500 hover:bg-orange-600 disabled:bg-orange-300 text-white rounded-xl transition-colors shrink-0"
                     >
                         <Plus size={18}/>
                         <span>新建会话</span>
@@ -221,12 +276,34 @@ export default function Home() {
                 <div className="flex-1 bg-white/60 backdrop-blur-sm rounded-2xl shadow-lg border border-white/50 overflow-hidden flex flex-col">
                     <div className="flex-1 overflow-y-auto p-4">
                         {messages.length === 0 ? (
-                            <div className="h-full flex flex-col items-center justify-center text-gray-400 mt-3">
+                            <div className="h-full flex flex-col items-center justify-center text-gray-400 mt-3 px-4">
                                 <div className="p-4 bg-white/80 rounded-full mb-4">
                                     <UtensilsCrossed size={48} className="text-orange-400"/>
                                 </div>
                                 <p className="text-lg font-medium text-gray-600">上传食材图片开始吧</p>
                                 <p className="text-sm mt-2 text-gray-400">我会帮您识别食材并推荐食谱</p>
+
+                                <button
+                                    onClick={handleUseSampleImage}
+                                    disabled={processing}
+                                    className="mt-5 flex items-center gap-2 px-4 py-2.5 bg-gradient-to-r from-orange-500 to-red-500 hover:from-orange-600 hover:to-red-600 disabled:from-gray-300 disabled:to-gray-300 text-white rounded-xl shadow-md transition-all"
+                                >
+                                    <ImagePlus size={18}/>
+                                    <span>使用示例图片</span>
+                                </button>
+
+                                <div className="mt-4 flex flex-wrap items-center justify-center gap-2">
+                                    {SAMPLE_PROMPTS.map((prompt) => (
+                                        <button
+                                            key={prompt}
+                                            onClick={() => handleSend(prompt)}
+                                            disabled={processing}
+                                            className="px-3 py-1.5 rounded-full bg-white/80 border border-orange-200 text-sm text-gray-600 hover:border-orange-400 hover:text-orange-600 disabled:opacity-50 transition-colors"
+                                        >
+                                            {prompt}
+                                        </button>
+                                    ))}
+                                </div>
                             </div>
                         ) : (
                             <div className="space-y-4">

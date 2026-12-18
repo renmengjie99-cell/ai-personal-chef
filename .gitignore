@@ -2,6 +2,7 @@
 .env
 .env.*
 !.env.example
+!.env.local.example
 
 # 本地数据库 / 会话文件
 *.db
@@ -26,6 +27,7 @@ out/
 # 运行产物
 backend/app/uploads/
 backend/app/db/
+backend/app/static/
 data/uploads/
 
 # 编辑器 / 系统
